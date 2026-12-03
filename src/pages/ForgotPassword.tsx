@@ -61,7 +61,8 @@ const ForgotPassword = () => {
       // pour garantir que Supabase redirige vers /reset-password et non vers la home
       // Si redirectTo n'est pas spécifié ou pointe vers un domaine non configuré,
       // Supabase utilise la Site URL par défaut (qui peut être la home)
-      const redirectUrl = 'https://www.btpsmartpro.com/reset-password';
+      // Adresse de l'app réellement ouverte (le domaine btpsmartpro.com n'est plus actif depuis déc. 2026)
+      const redirectUrl = `${import.meta.env.VITE_PUBLIC_URL || window.location.origin}/reset-password`;
       
       console.log('📧 [ForgotPassword] Sending reset email with redirectTo:', redirectUrl);
       
