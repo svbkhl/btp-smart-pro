@@ -66,9 +66,6 @@ export function ThemeProvider({
       const root = window.document.documentElement;
       const isPublicPage = isPublicAuthPage();
 
-      // Supprimer les classes existantes
-      root.classList.remove("light", "dark");
-
       let effectiveTheme: "light" | "dark";
 
       // Forcer le thème clair sur les pages d'authentification publiques
@@ -84,6 +81,14 @@ export function ThemeProvider({
         effectiveTheme = theme;
       }
 
+      // Ne toucher au DOM que si le thème change réellement : cette fonction est
+      // rappelée toutes les 100 ms, et réécrire les classes de <html> à chaque fois
+      // forçait un recalcul de style de toute la page (saisie saccadée).
+      const otherTheme = effectiveTheme === "dark" ? "light" : "dark";
+      if (root.classList.contains(effectiveTheme) && !root.classList.contains(otherTheme)) {
+        return;
+      }
+      root.classList.remove(otherTheme);
       root.classList.add(effectiveTheme);
     };
 
