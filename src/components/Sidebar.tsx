@@ -4,7 +4,8 @@ import { motion, AnimatePresence } from "framer-motion";
 import { 
   LayoutDashboard, 
   Users, 
-  FileText, 
+  FileText,
+  ClipboardList,
   FolderKanban, 
   Calendar,
   CalendarDays,
@@ -114,6 +115,8 @@ const baseMenuGroups: Array<{ items: Array<MenuItem & { feature?: string | null;
     items: [
       // 8️⃣ Facturation (nécessite la permission billing.access)
       { icon: FileText, label: "Facturation", path: "/facturation", feature: "facturation", employeeAccess: true, requiredPermission: "billing.access" },
+      // 8️⃣bis Rapports d'intervention (mêmes conditions d'accès que la facturation)
+      { icon: ClipboardList, label: "Rapports d'intervention", path: "/rapports-intervention", feature: "facturation", employeeAccess: true, requiredPermission: "billing.access" },
     ],
   },
   {
@@ -132,6 +135,7 @@ const employeeMenuGroups: MenuGroup[] = [
   { items: [{ icon: Calendar, label: "Calendrier", path: "/calendar" }] },
   { items: [{ icon: Mail, label: "Messagerie", path: "/messaging" }] },
   { items: [{ icon: FileText, label: "Facturation", path: "/facturation" }] },
+  { items: [{ icon: ClipboardList, label: "Rapports d'intervention", path: "/rapports-intervention" }] },
   { items: [{ icon: Brain, label: "IA", path: "/ai" }] },
   { items: [{ icon: Users, label: "Clients", path: "/clients" }] },
 ];

@@ -191,10 +191,14 @@ const BANNER_H    = 44;   // mm
 const RED_STRIP_W = 5;    // mm
 const LOGO_MAX    = 32;   // mm (height)
 
-async function drawBanner(
+/**
+ * Bannière commune aux documents Eau'pération.
+ * `docLabel` : un mot (DEVIS, FACTURE) ou deux lignes (["RAPPORT", "D'INTERVENTION"]).
+ */
+export async function drawEauperationBanner(
   doc: jsPDF,
   fontsOk: boolean,
-  docLabel: "DEVIS" | "FACTURE",
+  docLabel: string | [string, string],
   yStart: number
 ): Promise<number> {
   const C = eauperationTheme.colors;
@@ -257,11 +261,22 @@ async function drawBanner(
 
   // DEVIS / FACTURE label (right side, before red strip)
   doc.setFont(titleFont, "bold");
-  doc.setFontSize(22);
-  const devisW = doc.getTextWidth(docLabel);
   const devisX = devisAreaRight;
-  const devisY = yStart + 22;
-  doc.text(docLabel, devisX, devisY, { align: "right" });
+  let devisW: number;
+  let devisY: number;
+  if (Array.isArray(docLabel)) {
+    // Libellé sur deux lignes, plus petit, pour ne pas chevaucher le nom de l'entreprise
+    doc.setFontSize(14);
+    devisW = Math.max(doc.getTextWidth(docLabel[0]), doc.getTextWidth(docLabel[1]));
+    doc.text(docLabel[0], devisX, yStart + 17, { align: "right" });
+    devisY = yStart + 24;
+    doc.text(docLabel[1], devisX, devisY, { align: "right" });
+  } else {
+    doc.setFontSize(22);
+    devisW = doc.getTextWidth(docLabel);
+    devisY = yStart + 22;
+    doc.text(docLabel, devisX, devisY, { align: "right" });
+  }
 
   // Cyan underline under DEVIS/FACTURE
   fx(doc, C.accent2);
@@ -341,7 +356,7 @@ export async function renderEauperation(
 
   // ── Banner ─────────────────────────────────────────────────────────────────
   const docLabel = params.mode === "devis" ? "DEVIS" : "FACTURE";
-  let y = await drawBanner(doc, fontsOk, docLabel, A4.my);
+  let y = await drawEauperationBanner(doc, fontsOk, docLabel, A4.my);
 
   // ── Émetteur (coordonnées entreprise) ─────────────────────────────────────
   const ci = params.mode === "devis" ? params.companyInfo : params.companyInfo;
@@ -995,7 +1010,7 @@ async function renderSignature(
 
 // ─── Footer ───────────────────────────────────────────────────────────────────
 
-function renderFooter(doc: jsPDF, ci: UserSettings | undefined, fontsOk: boolean): void {
+export function renderFooter(doc: jsPDF, ci: UserSettings | undefined, fontsOk: boolean): void {
   const C       = eauperationTheme.colors;
   const bFont   = fontsOk ? "Manrope" : "helvetica";
   const footerH = 10;
