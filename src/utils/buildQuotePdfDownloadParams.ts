@@ -1,3 +1,4 @@
+import { quoteDocumentDate } from "@/utils/quoteDocumentDate";
 import { supabase } from "@/integrations/supabase/client";
 import type { Quote } from "@/hooks/useQuotes";
 import type { User } from "@supabase/supabase-js";
@@ -77,7 +78,7 @@ export async function buildQuotePdfDownloadParams(
     clientId: quote.client_id,
     surface: "",
     workType: "",
-    quoteDate: new Date(quote.created_at),
+    quoteDate: quoteDocumentDate(quote),
     quoteNumber: quote.quote_number,
     mode: quoteMode as "simple" | "detailed",
     tvaRate: effectiveTvaRate,

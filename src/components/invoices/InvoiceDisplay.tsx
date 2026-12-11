@@ -25,7 +25,7 @@ import { SendToClientButton } from "./SendToClientButton";
 import { downloadInvoicePDF } from "@/services/invoicePdfService";
 import { useUserSettings } from "@/hooks/useUserSettings";
 import { useToast } from "@/components/ui/use-toast";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { SignatureDisplay } from "@/components/shared/SignatureDisplay";
 
 interface InvoiceDisplayProps {
@@ -53,7 +53,8 @@ export const InvoiceDisplay = ({ invoice, showActions = true, onClose }: Invoice
   const rawDescription = invoice.description || "";
   const noteMatch = rawDescription.match(/\n\s*Note\s*:\s*([\s\S]*)$/i);
   const invoiceDescription = noteMatch ? rawDescription.slice(0, noteMatch.index).trim() : rawDescription;
-  const invoiceNote = noteMatch?.[1]?.trim() || "";
+  // Note : colonne dédiée (factures récentes), sinon ancien format « Note: » dans la description
+  const invoiceNote = (invoice.notes || "").trim() || noteMatch?.[1]?.trim() || "";
 
   const handleDownloadPDF = async () => {
     setDownloading(true);
@@ -225,14 +226,27 @@ export const InvoiceDisplay = ({ invoice, showActions = true, onClose }: Invoice
                   </tr>
                 </thead>
                 <tbody>
-                  {invoice.service_lines.map((line, index) => (
-                    <tr key={index} className="border-t">
-                      <td className="p-3">{line.description}</td>
-                      <td className="text-right p-3">{line.quantity || 0}</td>
-                      <td className="text-right p-3">{(line.unit_price || 0).toFixed(2)}€</td>
-                      <td className="text-right p-3 font-medium">{(line.total || 0).toFixed(2)}€</td>
-                    </tr>
-                  ))}
+                  {invoice.service_lines.map((line, index) => {
+                    const previousTitle = index > 0 ? invoice.service_lines![index - 1]?.section_title : undefined;
+                    const showTitle = !!line.section_title && line.section_title !== previousTitle;
+                    return (
+                      <Fragment key={index}>
+                        {showTitle && (
+                          <tr className="border-t bg-primary/5">
+                            <td colSpan={4} className="p-3 font-semibold whitespace-pre-line">
+                              {line.section_title}
+                            </td>
+                          </tr>
+                        )}
+                        <tr className="border-t">
+                          <td className="p-3 whitespace-pre-line">{line.description}</td>
+                          <td className="text-right p-3">{line.quantity || 0}</td>
+                          <td className="text-right p-3">{(line.unit_price || 0).toFixed(2)}€</td>
+                          <td className="text-right p-3 font-medium">{(line.total || 0).toFixed(2)}€</td>
+                        </tr>
+                      </Fragment>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

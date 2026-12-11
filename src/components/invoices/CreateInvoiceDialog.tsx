@@ -179,9 +179,8 @@ export const CreateInvoiceDialog = ({ open, onOpenChange, quoteId }: CreateInvoi
         client_email: data.client_email || undefined,
         client_address: data.client_address || undefined,
         quote_id: data.quote_id || undefined,
-        description: data.note?.trim()
-          ? `${data.description}\n\nNote:\n${data.note.trim()}`
-          : data.description,
+        description: data.description,
+        notes: data.note?.trim() || undefined,
         amount_ht: prices.total_ht,  // HT calculé à partir du TTC
         amount_ttc: parseFloat(data.amount_ttc),  // ✅ TTC saisi directement (source de vérité)
         vat_rate: 20,  // TVA fixe à 20%

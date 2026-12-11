@@ -5,6 +5,8 @@
 
 import { useState, useEffect, useRef } from "react";
 import { Textarea } from "@/components/ui/textarea";
+import { autoResizeTextarea } from "@/utils/autoResizeTextarea";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { Command, CommandEmpty, CommandGroup, CommandItem, CommandList } from "@/components/ui/command";
 import { useSearchQuoteSectionLibrary } from "@/hooks/useQuoteSectionLibrary";
 
@@ -26,7 +28,10 @@ export const SectionTitleInput = ({
   const containerRef = useRef<HTMLDivElement>(null);
 
   // Rechercher uniquement si on a au moins 2 caractères
-  const searchQuery = value.trim().length >= 2 ? value.trim() : "";
+  // La recherche attend une courte pause dans la frappe : une requête par mot,
+  // pas une par caractère (saisie fluide sur téléphone).
+  const debouncedValue = useDebouncedValue(value, 350);
+  const searchQuery = debouncedValue.trim().length >= 2 ? debouncedValue.trim() : "";
   const { data: libraryResults = [] } = useSearchQuoteSectionLibrary(searchQuery);
 
   // Ouvrir popover si résultats disponibles
@@ -38,11 +43,8 @@ export const SectionTitleInput = ({
     }
   }, [libraryResults.length, searchQuery.length]);
 
-  // Auto-resize du textarea
-  const autoResize = (el: HTMLTextAreaElement) => {
-    el.style.height = "auto";
-    el.style.height = el.scrollHeight + "px";
-  };
+  // Auto-resize du textarea (sans faire sauter la page pendant la saisie)
+  const autoResize = (el: HTMLTextAreaElement) => autoResizeTextarea(el);
 
   useEffect(() => {
     if (inputRef.current) autoResize(inputRef.current);

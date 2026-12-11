@@ -4,6 +4,7 @@
  * Accessible uniquement pour les utilisateurs connectés
  */
 
+import { quoteDocumentDate } from "@/utils/quoteDocumentDate";
 import { useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { PageLayout } from "@/components/layout/PageLayout";
@@ -140,6 +141,7 @@ export default function QuoteDetail() {
           workSteps: quote.details?.workSteps || [],
           materials: quote.details?.materials || [],
           description: quote.details?.description || "",
+          note: (quote.details as any)?.note,
           quote_number: quote.quote_number,
         },
         companyInfo: {
@@ -156,7 +158,7 @@ export default function QuoteDetail() {
           phone: "",
         },
         clientId: quote.client_id,
-        quoteDate: quote.created_at ? new Date(quote.created_at) : new Date(),
+        quoteDate: quoteDocumentDate(quote),
         quoteNumber: quote.quote_number,
         surface: quote.details?.surface || "",
         workType: quote.details?.prestation || "",

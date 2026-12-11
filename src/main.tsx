@@ -10,7 +10,11 @@ import { OnboardingProvider } from './contexts/OnboardingContext';
 import { AdminImpersonationProvider } from './contexts/AdminImpersonationContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { initEnv } from './lib/env';
+import { initMobileKeyboard } from './utils/mobileKeyboard';
 import './index.css';
+
+// Téléphone : garder visible le champ en cours de saisie quand le clavier est ouvert
+initMobileKeyboard();
 
 // Valider les variables d'environnement au démarrage
 initEnv();

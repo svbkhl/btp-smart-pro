@@ -3,6 +3,7 @@
  * Inclut : Infos, Timeline, Section Paiement, Historique
  */
 
+import { quoteDocumentDate } from "@/utils/quoteDocumentDate";
 import { useState, useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -88,7 +89,7 @@ export default function QuoteDetailView({
     const subtotal_ht = quote.subtotal_ht ?? quote.estimated_cost ?? 0;
     const total_ttc = quote.total_ttc ?? (subtotal_ht * (1 + effectiveTvaRate));
     return {
-      result: { estimatedCost: total_ttc, quote_number: quote.quote_number },
+      result: { estimatedCost: total_ttc, quote_number: quote.quote_number, note: (quote as any).details?.note },
       companyInfo: {
         company_id: userSettings?.company_id || "",
         companyName: userSettings?.company_name || "",
@@ -119,7 +120,7 @@ export default function QuoteDetailView({
         location: quote.client_address || clientRecord?.location || undefined,
       },
       clientId: quote.client_id,
-      quoteDate: quote.created_at ? new Date(quote.created_at) : new Date(),
+      quoteDate: quoteDocumentDate(quote),
       quoteNumber: quote.quote_number,
       mode: lines.length > 0 ? "detailed" : "simple" as "detailed" | "simple",
       tvaRate: effectiveTvaRate,
@@ -207,7 +208,7 @@ export default function QuoteDetailView({
       const total_ttc = quote.total_ttc ?? (subtotal_ht * (1 + effectiveTvaRate));
 
       await downloadQuotePDF({
-        result: { estimatedCost: total_ttc, quote_number: quote.quote_number },
+        result: { estimatedCost: total_ttc, quote_number: quote.quote_number, note: (quote as any).details?.note },
         companyInfo,
         clientInfo: (() => {
         // Enrichir avec les données du client si disponibles
@@ -221,7 +222,7 @@ export default function QuoteDetailView({
           location: quote.client_address || clientRecord?.location || undefined,
         };
       })(),
-        quoteDate: quote.created_at ? new Date(quote.created_at) : new Date(),
+        quoteDate: quoteDocumentDate(quote),
         quoteNumber: quote.quote_number,
         mode: quoteMode,
         tvaRate: effectiveTvaRate,

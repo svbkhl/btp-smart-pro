@@ -67,6 +67,8 @@ interface EauperationDevisParams {
   signatureData?: string;
   signedBy?: string;
   signedAt?: string;
+  /** Note libre saisie sur le devis (« Note sur le devis ») */
+  note?: string;
 }
 
 interface EauperationFactureParams {
@@ -461,6 +463,15 @@ export async function renderEauperation(
     y = renderFactureTable(doc, params, y, fontsOk);
   }
 
+  // ── Note libre (devis : details.note · facture : notes) ───────────────────
+  const freeNote =
+    params.mode === "devis"
+      ? params.note
+      : params.invoice.notes ||
+        // anciennes factures : note rangée à la fin de la description
+        (params.invoice.description || "").match(/\n\s*Note\s*:\s*([\s\S]*)$/i)?.[1];
+  y = renderNote(doc, freeNote, y, fontsOk);
+
   // ── Conditions de règlement ────────────────────────────────────────────────
   y = renderConditions(doc, y, fontsOk);
 
@@ -623,40 +634,85 @@ function renderFactureTable(
   const fallbackDesc = invoice.description || "Prestation";
 
   if (sLines.length > 0) {
-    // Header
-    if (y + 10 > A4.h - A4.my - 80) { doc.addPage(); y = A4.my; }
+    // Regrouper les lignes par titre (corps de métier), dans l'ordre de saisie
+    type FactureLine = (typeof sLines)[number];
+    const groups: Array<{ title: string; lines: FactureLine[] }> = [];
+    sLines.forEach((l) => {
+      const title = (l.section_title || "").trim();
+      const last = groups[groups.length - 1];
+      if (last && last.title === title) last.lines.push(l);
+      else groups.push({ title, lines: [l] });
+    });
 
-    fx(doc, C.primary);
-    doc.rect(A4.mx, y, contentW(), 8, "F");
-    tx(doc, C.onPrimary);
-    doc.setFontSize(7.5);
-    doc.setFont(fontsOk ? "Archivo" : "helvetica", "bold");
-    doc.text("DÉSIGNATION",              A4.mx + 2,         y + 5.5);
-    doc.text("QTÉ",                      A4.mx + contentW() * 0.62, y + 5.5, { align: "right" });
-    doc.text("PRIX HT",                  A4.mx + contentW() * 0.79, y + 5.5, { align: "right" });
-    doc.text("TOTAL HT",                 rightX,            y + 5.5, { align: "right" });
-    y += 8;
+    const drawHeader = () => {
+      fx(doc, C.primary);
+      doc.rect(A4.mx, y, contentW(), 8, "F");
+      tx(doc, C.onPrimary);
+      doc.setFontSize(7.5);
+      doc.setFont(fontsOk ? "Archivo" : "helvetica", "bold");
+      doc.text("DÉSIGNATION",              A4.mx + 2,         y + 5.5);
+      doc.text("QTÉ",                      A4.mx + contentW() * 0.62, y + 5.5, { align: "right" });
+      doc.text("PRIX HT",                  A4.mx + contentW() * 0.79, y + 5.5, { align: "right" });
+      doc.text("TOTAL HT",                 rightX,            y + 5.5, { align: "right" });
+      y += 8;
+    };
 
     let calcHT = 0;
-    sLines.forEach((l, i) => {
-      if (y > A4.h - A4.my - 30) { doc.addPage(); y = A4.my; }
-      const qty  = l.quantity  || 1;
-      const unit = l.unit_price || 0;
-      const tot  = l.total ?? qty * unit;
-      calcHT += tot;
+    let titleIndex = 0;
+    groups.forEach((group) => {
+      // Titre du corps de métier, au-dessus de son tableau (comme sur les devis)
+      if (group.title) {
+        titleIndex += 1;
+        doc.setFont(fontsOk ? "Archivo" : "helvetica", "bold");
+        doc.setFontSize(10);
+        const titleWrapped: string[] = `${titleIndex}. ${group.title}`
+          .split("\n")
+          .flatMap((t) => doc.splitTextToSize(t, contentW()) as string[]);
+        if (y + titleWrapped.length * 5.5 + 24 > A4.h - A4.my - 20) { doc.addPage(); y = A4.my; }
+        tx(doc, C.primary);
+        titleWrapped.forEach((t) => {
+          if (y > A4.h - A4.my - 25) { doc.addPage(); y = A4.my; }
+          doc.text(t, A4.mx, y + 3);
+          y += 5.5;
+        });
+        y += 2;
+      } else if (y + 18 > A4.h - A4.my - 20) {
+        doc.addPage();
+        y = A4.my;
+      }
 
-      if (i % 2 === 0) { fx(doc, C.soft); doc.rect(A4.mx, y, contentW(), 6, "F"); }
+      drawHeader();
 
-      doc.setFontSize(8.5);
-      doc.setFont(bodyFont, "normal");
-      tx(doc, C.ink);
-      const wrapped = doc.splitTextToSize(l.description || fallbackDesc, contentW() * 0.58) as string[];
-      wrapped.forEach((t, idx) => doc.text(t, A4.mx + 2, y + 4 + idx * 4));
-      const rowH = Math.max(6, wrapped.length * 4);
-      doc.text(String(qty), A4.mx + contentW() * 0.62, y + 4, { align: "right" });
-      doc.text(euro(unit),  A4.mx + contentW() * 0.79, y + 4, { align: "right" });
-      doc.text(euro(tot),   rightX,                    y + 4, { align: "right" });
-      y += rowH;
+      group.lines.forEach((l, i) => {
+        const qty  = l.quantity  || 1;
+        const unit = l.unit_price || 0;
+        const tot  = l.total ?? qty * unit;
+        calcHT += tot;
+
+        doc.setFontSize(8.5);
+        doc.setFont(bodyFont, "normal");
+        const wrapped = doc.splitTextToSize(l.description || fallbackDesc, contentW() * 0.52) as string[];
+        const rowH = Math.max(6, wrapped.length * 4 + 2);
+        if (y + rowH > A4.h - A4.my - 25) {
+          doc.addPage();
+          y = A4.my;
+          drawHeader();
+          doc.setFontSize(8.5);
+          doc.setFont(bodyFont, "normal");
+        }
+
+        if (i % 2 === 0) { fx(doc, C.soft); doc.rect(A4.mx, y, contentW(), rowH, "F"); }
+
+        tx(doc, C.ink);
+        wrapped.forEach((t, idx) => doc.text(t, A4.mx + 2, y + 4 + idx * 4));
+        const qtyLabel = l.unit && l.unit !== "u" ? `${qty} ${l.unit}` : String(qty);
+        doc.text(qtyLabel,    A4.mx + contentW() * 0.62, y + 4, { align: "right" });
+        doc.text(euro(unit),  A4.mx + contentW() * 0.79, y + 4, { align: "right" });
+        doc.text(euro(tot),   rightX,                    y + 4, { align: "right" });
+        y += rowH;
+      });
+
+      y += 4;
     });
 
     const totalTTC = invoice.total_ttc ?? invoice.amount ?? 0;
@@ -683,7 +739,8 @@ function renderFactureTable(
     doc.text("TOTAL HT",    rightX,     y + 5.5, { align: "right" });
     y += 8;
 
-    const desc = invoice.description || fallbackDesc;
+    const desc =
+      (invoice.description || "").replace(/\n\s*Note\s*:\s*[\s\S]*$/i, "").trim() || fallbackDesc;
     if (y + 8 > A4.h - A4.my - 30) { doc.addPage(); y = A4.my; }
     fx(doc, C.soft);
     const descWrapped = doc.splitTextToSize(desc.slice(0, 120), contentW() * 0.76) as string[];
@@ -758,6 +815,60 @@ function renderTotalsBlock(
   doc.text(euro(totals.ttc),         rightX - 3,  totalLabelY, { align: "right" });
 
   return y + boxH + 6;
+}
+
+// ─── Note libre ───────────────────────────────────────────────────────────────
+
+function renderNote(doc: jsPDF, note: string | null | undefined, yStart: number, fontsOk: boolean): number {
+  const text = (note || "").trim();
+  if (!text) return yStart;
+
+  const C     = eauperationTheme.colors;
+  const bFont = fontsOk ? "Manrope" : "helvetica";
+  const lineH = 4.5;
+  const pageBottom = A4.h - A4.my - 22;
+  let y = yStart + 2;
+
+  doc.setFont(bFont, "normal");
+  doc.setFontSize(8.5);
+  const wrapped = doc.splitTextToSize(text, contentW() - 12) as string[];
+
+  // Titre + au moins 2 lignes sur la même page
+  if (y + 10 + Math.min(wrapped.length, 2) * lineH > pageBottom) { doc.addPage(); y = A4.my; }
+
+  // Le bloc est dessiné page par page (une longue note peut tenir sur plusieurs pages)
+  let idx = 0;
+  let first = true;
+  while (idx < wrapped.length) {
+    const headH = first ? 9 : 4;
+    const room = Math.max(1, Math.floor((pageBottom - y - headH - 3) / lineH));
+    const chunk = wrapped.slice(idx, idx + room);
+    const blockH = headH + chunk.length * lineH + 3;
+
+    fx(doc, C.soft);
+    doc.roundedRect(A4.mx, y, contentW(), blockH, 2, 2, "F");
+    fx(doc, C.accent2);
+    doc.rect(A4.mx, y, 2.5, blockH, "F");
+
+    if (first) {
+      doc.setFont(fontsOk ? "Archivo" : "helvetica", "bold");
+      doc.setFontSize(8);
+      tx(doc, C.primary);
+      doc.text("NOTE", A4.mx + 6, y + 6);
+    }
+
+    doc.setFont(bFont, "normal");
+    doc.setFontSize(8.5);
+    tx(doc, C.ink);
+    chunk.forEach((l, i) => doc.text(l, A4.mx + 6, y + headH + 3 + i * lineH));
+
+    y += blockH;
+    idx += chunk.length;
+    first = false;
+    if (idx < wrapped.length) { doc.addPage(); y = A4.my; }
+  }
+
+  return y + 4;
 }
 
 // ─── Conditions ───────────────────────────────────────────────────────────────

@@ -167,7 +167,11 @@ export default function AIInvoicesTab() {
             <div className="flex-shrink-0 px-6 pt-6 pb-4 border-b">
               <DialogHeader>
                 <DialogTitle>
-                  Créer une facture {invoiceType === "detailed" ? "détaillée" : "simple"}
+                  {invoiceType === "detailed"
+                    ? "Créer une facture détaillée"
+                    : invoiceType === "from-quote"
+                      ? "Créer une facture depuis un devis"
+                      : "Créer une facture simple"}
                 </DialogTitle>
                 <DialogDescription>
                   {invoiceType === "detailed" 
@@ -182,14 +186,8 @@ export default function AIInvoicesTab() {
               {invoiceType === "from-quote" && <SimpleInvoiceForm mode="from-quote" />}
               {invoiceType === "detailed" && (
                 <DetailedInvoiceEditor
-                  onSuccess={(invoiceId) => {
-                    toast({
-                      title: "Facture créée",
-                      description: "La facture détaillée a été créée avec succès",
-                    });
-                    setShowCreateForm(false);
-                    setInvoiceType(null);
-                  }}
+                  // Après la création, on reste sur la fenêtre : l'éditeur affiche la facture
+                  // (aperçu, PDF, envoi). Avant, la fenêtre se fermait toute seule.
                   onClose={() => {
                     setShowCreateForm(false);
                     setInvoiceType(null);

@@ -311,7 +311,12 @@ async function generateInvoicePdfDoc(params: DownloadInvoicePDFParams): Promise<
   // ============================================
   // DESCRIPTION
   // ============================================
-  if (invoice.description) {
+  // Description + note libre (colonne `notes`) dans le même bloc
+  const descriptionText = [invoice.description, invoice.notes ? `Note :\n${invoice.notes}` : '']
+    .map((t) => (t || '').trim())
+    .filter(Boolean)
+    .join('\n\n');
+  if (descriptionText) {
     doc.setFontSize(11);
     doc.setFont('helvetica', 'bold');
     doc.text('Description:', margin, yPosition);
@@ -319,7 +324,7 @@ async function generateInvoicePdfDoc(params: DownloadInvoicePDFParams): Promise<
 
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(10);
-    const descriptionLines = doc.splitTextToSize(invoice.description, contentWidth) as string[];
+    const descriptionLines = doc.splitTextToSize(descriptionText, contentWidth) as string[];
     descriptionLines.forEach((line: string) => {
       if (yPosition > pageHeight - 50) { doc.addPage(); yPosition = margin; }
       doc.text(line, margin, yPosition);

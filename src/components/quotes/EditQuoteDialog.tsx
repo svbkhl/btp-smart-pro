@@ -104,7 +104,9 @@ export const EditQuoteDialog = ({ open, onOpenChange, quote }: EditQuoteDialogPr
         mode: data.mode,
         tva_rate: finalTvaRate,
         tva_non_applicable_293b: data.tva_non_applicable_293b ?? false,
-      });
+        // Devis modifié : il porte désormais la date du jour
+        details: { ...((quote as any).details || {}), document_date: new Date().toISOString() },
+      } as any);
 
       // Persister les préférences company
       if (data.mode || data.tva_rate !== undefined || data.tva_non_applicable_293b !== undefined) {

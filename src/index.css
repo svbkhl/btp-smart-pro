@@ -709,3 +709,11 @@ input, textarea, [contenteditable="true"] {
     }
   }
 }
+
+/* ─── Clavier du téléphone ouvert (classe posée par utils/mobileKeyboard.ts) ───
+   Les fenêtres centrées (devis, facture…) sont ramenées dans la zone réellement
+   visible au-dessus du clavier, au lieu de garder leur moitié basse dessous. */
+html.kb-open [role="dialog"].translate-y-\[-50\%\] {
+  top: calc(var(--vv-top, 0px) + var(--vvh, 100vh) / 2) !important;
+  max-height: calc(var(--vvh, 100vh) - 12px) !important;
+}

@@ -3,6 +3,7 @@
  * Structure : Sections (corps de métier) + Lignes numérotées (1.1, 1.2, etc.)
  */
 
+import { autoResizeTextarea } from "@/utils/autoResizeTextarea";
 import { useState, useEffect, useRef, useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -768,8 +769,7 @@ export const QuoteSectionsEditor = ({
                                       onChange={(e) => {
                                         setEditingLine({ ...lineData, label: e.target.value });
                                         const el = e.target;
-                                        el.style.height = "auto";
-                                        el.style.height = el.scrollHeight + "px";
+                                        autoResizeTextarea(el);
                                       }}
                                       placeholder="Désignation"
                                       className="resize-none overflow-hidden min-h-[40px] w-full"
@@ -902,8 +902,7 @@ export const QuoteSectionsEditor = ({
                                 onChange={(e) => {
                                   setNewLine({ ...newLine, label: e.target.value });
                                   const el = e.target;
-                                  el.style.height = "auto";
-                                  el.style.height = el.scrollHeight + "px";
+                                  autoResizeTextarea(el);
                                 }}
                                 placeholder="Désignation"
                                 className="resize-none overflow-hidden min-h-[40px] w-full"

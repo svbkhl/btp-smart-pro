@@ -1,3 +1,4 @@
+import { quoteDocumentDate } from "@/utils/quoteDocumentDate";
 import { supabase } from "@/integrations/supabase/client";
 import { generateQuotePDFBase64 } from "./pdfService";
 
@@ -255,6 +256,7 @@ export const sendQuoteEmail = async (params: SendQuoteEmailParams) => {
           estimatedCost: total_ttc,
           quote_number: quote.quote_number,
           description: quote.details?.description || "",
+          note: (quote.details as any)?.note,
         },
         companyInfo: {
           companyName: companySettings?.company_name || "Votre Entreprise",
@@ -268,7 +270,7 @@ export const sendQuoteEmail = async (params: SendQuoteEmailParams) => {
           vatNumber: companySettings?.vat_number || "",
         },
         clientInfo,
-        quoteDate: new Date(quote.created_at),
+        quoteDate: quoteDocumentDate(quote),
         quoteNumber: params.quoteNumber,
         mode: quoteMode,
         tvaRate: effectiveTvaRate,

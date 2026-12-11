@@ -51,6 +51,35 @@ export function normalizeInvoice(invoice: any): Invoice {
   } as Invoice;
 }
 
+// Colonnes lues pour une facture (liste, détail, après création)
+const INVOICE_SELECT = `
+  id, user_id, company_id, client_id, quote_id, invoice_number, status,
+  amount, due_date, paid_date, created_at, updated_at,
+  client_name, client_email, client_address, description, notes,
+  total_ht, total_ttc, tva,
+  vat_regime, vat_rate_snapshot, vat_legal_mention, service_date,
+  invoice_lines (
+    id, invoice_id, position, label, description, unit, section_title,
+    quantity, unit_price_ht, total_ht, tva_rate, total_tva, total_ttc
+  )
+`;
+
+// Convertit les invoice_lines (table) en service_lines (format utilisé par l'affichage et les PDF)
+export function mapInvoiceLinesToServiceLines(invoiceLines: any[] | null | undefined) {
+  if (!Array.isArray(invoiceLines)) return undefined;
+  return invoiceLines
+    .slice()
+    .sort((a: any, b: any) => (a.position || 0) - (b.position || 0))
+    .map((line: any) => ({
+      description: line.label || line.description || "",
+      quantity: line.quantity || 1,
+      unit_price: line.unit_price_ht || 0,
+      total: line.total_ht || (line.quantity * line.unit_price_ht) || 0,
+      unit: line.unit || undefined,
+      section_title: line.section_title || undefined,
+    }));
+}
+
 export interface Invoice {
   id: string;
   user_id: string;
@@ -80,11 +109,16 @@ export interface Invoice {
   signature_token?: string;
   signed_by?: string;
   signed_at?: string;
+  /** Note libre saisie à la création (affichée sur la facture) */
+  notes?: string | null;
   service_lines?: Array<{
     description: string;
     quantity: number;
     unit_price: number;
     total: number;
+    unit?: string;
+    /** Titre (corps de métier) sous lequel la ligne est rangée */
+    section_title?: string;
   }>;
   // Snapshot TVA (Bug #1) — figé à l'émission, jamais recalculé
   vat_regime?: VatRegime | null;
@@ -107,10 +141,14 @@ export interface CreateInvoiceData {
   vat_rate?: number;
   due_date?: string;
   service_date?: string; // Date de livraison/prestation (Bug #1 — mention obligatoire)
+  /** Note libre affichée sur la facture */
+  notes?: string;
   service_lines?: Array<{
     description: string;
     quantity: number;
     unit_price: number;
+    unit?: string;
+    section_title?: string;
   }>;
   /**
    * Confirmation explicite que l'utilisateur a vu et accepté l'avertissement
@@ -170,17 +208,7 @@ export const useInvoices = () => {
           // Employé : uniquement ses factures | Owner/Admin : toutes
           let query = supabase
             .from("invoices")
-            .select(`
-              id, user_id, company_id, client_id, quote_id, invoice_number, status,
-              amount, due_date, paid_date, created_at, updated_at,
-              client_name, client_email,
-              total_ht, total_ttc, tva,
-              vat_regime, vat_rate_snapshot, vat_legal_mention, service_date,
-              invoice_lines (
-                id, invoice_id, position, label, description, unit,
-                quantity, unit_price_ht, total_ht, tva_rate, total_tva, total_ttc
-              )
-            `)
+            .select(INVOICE_SELECT)
             .eq("company_id", companyId);
           if (isEmployee && user) {
             query = query.eq("user_id", user.id);
@@ -230,14 +258,7 @@ export const useInvoices = () => {
               const normalized = normalizeInvoice(inv);
               // Convertir invoice_lines en service_lines pour compatibilité
               if (inv.invoice_lines && Array.isArray(inv.invoice_lines)) {
-                (normalized as any).service_lines = inv.invoice_lines
-                  .sort((a: any, b: any) => (a.position || 0) - (b.position || 0))
-                  .map((line: any) => ({
-                    description: line.label || line.description || "",
-                    quantity: line.quantity || 1,
-                    unit_price: line.unit_price_ht || 0,
-                    total: line.total_ht || (line.quantity * line.unit_price_ht) || 0,
-                  }));
+                (normalized as any).service_lines = mapInvoiceLinesToServiceLines(inv.invoice_lines);
               }
               return normalized;
             }) as Invoice[];
@@ -269,17 +290,7 @@ export const useInvoice = (id: string | undefined) => {
 
           const { data, error } = await supabase
             .from("invoices")
-            .select(`
-              id, user_id, company_id, client_id, quote_id, invoice_number, status,
-              amount, due_date, paid_date, created_at, updated_at,
-              client_name, client_email,
-              total_ht, total_ttc, tva,
-              vat_regime, vat_rate_snapshot, vat_legal_mention, service_date,
-              invoice_lines (
-                id, invoice_id, position, label, description, unit,
-                quantity, unit_price_ht, total_ht, tva_rate, total_tva, total_ttc
-              )
-            `)
+            .select(INVOICE_SELECT)
             .eq("id", id)
             .eq("company_id", companyId) // ✅ Multi-tenant: filtrer par company_id
             .maybeSingle();
@@ -303,14 +314,7 @@ export const useInvoice = (id: string | undefined) => {
           const normalized = normalizeInvoice(data);
           // Convertir invoice_lines en service_lines pour compatibilité
           if (data.invoice_lines && Array.isArray(data.invoice_lines)) {
-            (normalized as any).service_lines = data.invoice_lines
-              .sort((a: any, b: any) => (a.position || 0) - (b.position || 0))
-              .map((line: any) => ({
-                description: line.label || line.description || "",
-                quantity: line.quantity || 1,
-                unit_price: line.unit_price_ht || 0,
-                total: line.total_ht || (line.quantity * line.unit_price_ht) || 0,
-              }));
+            (normalized as any).service_lines = mapInvoiceLinesToServiceLines(data.invoice_lines);
           }
           return normalized as Invoice;
         },
@@ -383,7 +387,7 @@ export const useCreateInvoice = () => {
         // 🎯 ÉTAPE 1: Charger le devis complet avec ses totaux
         let quoteQuery = supabase
           .from("ai_quotes")
-          .select("id, client_id, client_name, company_id, tva_rate, tva_non_applicable_293b, subtotal_ht, total_tva, total_ttc, mode, estimated_cost")
+          .select("id, client_id, client_name, company_id, tva_rate, tva_non_applicable_293b, subtotal_ht, total_tva, total_ttc, mode, estimated_cost, details")
           .eq("id", data.quote_id);
         
         // Filtrer par company_id pour isolation multi-tenant
@@ -486,11 +490,21 @@ export const useCreateInvoice = () => {
 
       // 🎯 ÉTAPE C: Convertir les lignes du devis en service_lines
       const normalizedServiceLines = Array.isArray(data.service_lines) ? data.service_lines : [];
-      let serviceLines: Array<{ description: string; quantity: number; unit_price: number; total?: number }> = normalizedServiceLines;
+      let serviceLines: Array<{ description: string; quantity: number; unit_price: number; total?: number; unit?: string; section_title?: string }> = normalizedServiceLines;
       
       if (quoteLines.length > 0 && serviceLines.length === 0) {
         // Convertir les lignes du devis détaillé en service_lines
-        serviceLines = quoteLines.map((line) => {
+        // (dans l'ordre des titres du devis, chaque ligne garde son titre et son unité)
+        const sectionById = new Map<string, { title: string; position: number }>(
+          quoteSections.map((sec: any) => [sec.id, { title: sec.title || "", position: sec.position ?? 0 }])
+        );
+        const orderedQuoteLines = quoteLines.slice().sort((a: any, b: any) => {
+          const pa = a.section_id ? (sectionById.get(a.section_id)?.position ?? 9999) : 10000;
+          const pb = b.section_id ? (sectionById.get(b.section_id)?.position ?? 9999) : 10000;
+          if (pa !== pb) return pa - pb;
+          return (a.position || 0) - (b.position || 0);
+        });
+        serviceLines = orderedQuoteLines.map((line: any) => {
           const quantity = line.quantity || 1;
           const unitPrice = line.unit_price_ht || 0;
           const total = quantity * unitPrice;
@@ -499,7 +513,9 @@ export const useCreateInvoice = () => {
             description: line.label || line.description || "",
             quantity: quantity,
             unit_price: unitPrice,
-            total: total
+            total: total,
+            unit: line.unit || undefined,
+            section_title: (line.section_id && sectionById.get(line.section_id)?.title) || undefined,
           };
         });
         console.log("📋 [useCreateInvoice] Service lines créées depuis quote_lines:", serviceLines.length);
@@ -678,7 +694,10 @@ export const useCreateInvoice = () => {
         
         if (data.client_name) updateData.client_name = data.client_name;
         if (data.client_email) updateData.client_email = data.client_email;
-        // ✅ client_address, description n'existent pas dans la table - ignorés
+        if (data.client_address) updateData.client_address = data.client_address;
+        // Description et note : enregistrées pour être reportées sur la facture (écran + PDF)
+        if (data.description?.trim()) updateData.description = data.description.trim();
+        if (data.notes?.trim()) updateData.notes = data.notes.trim();
         // ✅ service_lines : stocker dans la table invoice_lines (table séparée)
         
         // ✅ CORRECTION P0: Utiliser les colonnes réelles de la DB (total_ht, total_ttc, tva)
@@ -725,7 +744,8 @@ export const useCreateInvoice = () => {
                   position: index,
                   label: line.description || "",
                   description: line.description || "",
-                  unit: "u",
+                  unit: line.unit || "u",
+                  section_title: line.section_title?.trim() || null,
                   quantity: quantity,
                   unit_price_ht: unitPrice,
                   total_ht: lineTotalHT,
@@ -792,17 +812,7 @@ export const useCreateInvoice = () => {
         // ✅ Récupérer aussi les invoice_lines (lignes détaillées)
         const fetchResult = await supabase
           .from("invoices")
-          .select(`
-            id, user_id, company_id, client_id, quote_id, invoice_number, status,
-            amount, due_date, paid_date, created_at, updated_at,
-            client_name, client_email,
-            total_ht, total_ttc, tva,
-            vat_regime, vat_rate_snapshot, vat_legal_mention, service_date,
-            invoice_lines (
-              id, invoice_id, position, label, description, unit,
-              quantity, unit_price_ht, total_ht, tva_rate, total_tva, total_ttc
-            )
-          `)
+          .select(INVOICE_SELECT)
           .eq("id", invoice.id)
           .single();
         
@@ -810,14 +820,7 @@ export const useCreateInvoice = () => {
           invoice = fetchResult.data as any;
           // Convertir invoice_lines en service_lines pour compatibilité
           if (invoice.invoice_lines && Array.isArray(invoice.invoice_lines)) {
-            (invoice as any).service_lines = invoice.invoice_lines
-              .sort((a: any, b: any) => (a.position || 0) - (b.position || 0))
-              .map((line: any) => ({
-                description: line.label || line.description || "",
-                quantity: line.quantity || 1,
-                unit_price: line.unit_price_ht || 0,
-                total: line.total_ht || (line.quantity * line.unit_price_ht) || 0,
-              }));
+            (invoice as any).service_lines = mapInvoiceLinesToServiceLines(invoice.invoice_lines);
           }
           console.log("✅ [useCreateInvoice] Facture récupérée avec succès:", {
             id: invoice.id,
@@ -924,38 +927,28 @@ export const useCreateInvoice = () => {
       // ✅ Préserver la liste des factures supprimées lors de la mise à jour du cache
       const deletedInvoicesSet = queryClient.getQueryData<Set<string>>(["deleted_invoices"]) || new Set<string>();
       
-      // Mettre à jour toutes les variantes de la query ["invoices"]
-      const queryKeysToUpdate = [
-        ["invoices", user?.id, fakeDataEnabled],
-        ["invoices", user?.id, true],
-        ["invoices", user?.id, false],
-        ["invoices", user?.id],
-        ["invoices"],
-      ];
-      
       // ✅ S'ASSURER que la nouvelle facture n'est pas dans deletedSet (si elle y est, la retirer)
       if (deletedInvoicesSet.has(invoice.id)) {
-        console.warn("⚠️ [useCreateInvoice] La nouvelle facture est dans deletedSet, nettoyage...");
         deletedInvoicesSet.delete(invoice.id);
         queryClient.setQueryData(["deleted_invoices"], deletedInvoicesSet);
       }
-      
-      queryKeysToUpdate.forEach(queryKey => {
-        queryClient.setQueryData(queryKey, (old: Invoice[] | undefined) => {
-          if (!old) return [normalizedInvoice];
-          
-          // ✅ Filtrer les factures supprimées AVANT d'ajouter la nouvelle
-          const filtered = old.filter((inv) => !deletedInvoicesSet.has(inv.id));
-          
-          // Vérifier si la nouvelle facture n'existe pas déjà (éviter les doublons)
-          if (filtered.some((inv) => inv.id === invoice.id)) {
-            return filtered.map((inv) => (inv.id === invoice.id ? normalizedInvoice : inv));
-          }
-          
-          // Ajouter en tête (plus récentes en premier)
-          return [normalizedInvoice, ...filtered];
-        });
+
+      // Ajouter la facture à TOUTES les listes ["invoices", ...] déjà chargées.
+      // (Les listes sont rangées par entreprise : ["invoices", companyId, isEmployee].
+      // Avant, on écrivait sous d'autres clés : la facture créée n'apparaissait
+      // qu'après avoir quitté la page et actualisé.)
+      queryClient.setQueriesData<Invoice[]>({ queryKey: ["invoices"] }, (old) => {
+        if (!Array.isArray(old)) return old;
+        const filtered = old.filter((inv) => !deletedInvoicesSet.has(inv.id));
+        if (filtered.some((inv) => inv.id === invoice.id)) {
+          return filtered.map((inv) => (inv.id === invoice.id ? normalizedInvoice : inv));
+        }
+        // Ajouter en tête (plus récentes en premier)
+        return [normalizedInvoice, ...filtered];
       });
+      // Filet de sécurité : les listes se rechargent en arrière-plan
+      // (le filtre des factures supprimées est appliqué dans la requête elle-même)
+      queryClient.invalidateQueries({ queryKey: ["invoices"] });
       
       console.log("✅ [useCreateInvoice] Facture ajoutée au cache (sans invalidation complète pour préserver le filtre des supprimées)");
       

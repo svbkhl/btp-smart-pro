@@ -4,6 +4,7 @@
  * Crée le devis en DB uniquement lors de la sauvegarde
  */
 
+import { quoteDocumentDate } from "@/utils/quoteDocumentDate";
 import { useState, useEffect, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
@@ -555,7 +556,11 @@ export const DetailedQuoteEditor = ({ onSuccess, onCancel, onClose, existingQuot
         console.warn("⚠️ Impossible de créer les lignes : sections non créées");
       }
 
-      const detailsPayload = quoteNote.trim() ? { note: quoteNote.trim() } : {};
+      // La date du devis suit la dernière modification enregistrée (création ou correction)
+      const detailsPayload: { note?: string; document_date: string } = {
+        ...(quoteNote.trim() ? { note: quoteNote.trim() } : {}),
+        document_date: new Date().toISOString(),
+      };
 
       // 4. Recalculer les totaux — appels Supabase directs, pas de mutation hook
       if (linesCreated && localLines.length > 0) {
@@ -762,7 +767,7 @@ export const DetailedQuoteEditor = ({ onSuccess, onCancel, onClose, existingQuot
           location: selectedClient.location,
         },
         clientId: selectedClient.id,
-        quoteDate: new Date(previewQuote.created_at),
+        quoteDate: quoteDocumentDate(previewQuote),
         quoteNumber: previewQuote.quote_number,
         mode: "detailed",
         tvaRate: effectiveTvaRate,
@@ -885,7 +890,7 @@ export const DetailedQuoteEditor = ({ onSuccess, onCancel, onClose, existingQuot
                     <p className="text-sm text-gray-600">N° {previewQuote.quote_number}</p>
                   )}
                   <p className="text-sm text-gray-600 mt-1">
-                    Date: {new Date(previewQuote.created_at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}
+                    Date: {quoteDocumentDate(previewQuote).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}
                   </p>
                 </div>
               </div>

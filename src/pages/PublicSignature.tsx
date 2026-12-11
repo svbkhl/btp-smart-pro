@@ -1,3 +1,4 @@
+import { quoteDocumentDate } from "@/utils/quoteDocumentDate";
 import { useState, useRef, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { GlassCard } from "@/components/ui/GlassCard";
@@ -305,7 +306,7 @@ const PublicSignature = () => {
           },
           surface: "",
           workType: "",
-          quoteDate: new Date(quote.created_at),
+          quoteDate: quoteDocumentDate(quote),
           quoteNumber: quote.quote_number,
         });
       }
@@ -368,7 +369,7 @@ const PublicSignature = () => {
                   }}
                   surface=""
                   workType=""
-                  quoteDate={new Date(quote.created_at)}
+                  quoteDate={quoteDocumentDate(quote)}
                   quoteNumber={quote.quote_number}
                 />
               ) : null}

@@ -1,3 +1,4 @@
+import { quoteDocumentDate } from "@/utils/quoteDocumentDate";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "./useAuth";
@@ -361,7 +362,7 @@ export const useCreateQuote = () => {
           surface: "",
           workType: "",
           region: "",
-          quoteDate: new Date(quote.created_at),
+          quoteDate: quoteDocumentDate(quote),
           quoteNumber: quote.quote_number || quote.id.substring(0, 8),
           mode: quote.mode || "simple",
           tvaRate: quote.tva_non_applicable_293b ? 0 : (quote.tva_rate ?? 0.2),

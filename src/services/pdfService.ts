@@ -223,6 +223,7 @@ export async function downloadQuotePDF(
         signatureData: signatureData,
         signedBy:     signedBy,
         signedAt:     signedAt,
+        note:         (result as any)?.note ? String((result as any).note) : undefined,
       });
       const fileName = quoteNumber
         ? `Devis-${quoteNumber}.pdf`

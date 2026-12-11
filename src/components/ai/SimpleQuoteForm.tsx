@@ -1,3 +1,4 @@
+import { quoteDocumentDate } from "@/utils/quoteDocumentDate";
 import { useState, useRef, useEffect } from "react";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { Button } from "@/components/ui/button";
@@ -283,7 +284,7 @@ export const SimpleQuoteForm = ({ onSuccess, onPreviewStateChange, initialData }
         clientId: currentQuote.client_id,
         surface: currentQuote.surface.toString(),
         workType: currentQuote.prestation,
-        quoteDate: new Date(currentQuote.created_at),
+        quoteDate: quoteDocumentDate(currentQuote),
         quoteNumber: currentQuote.quote_number,
         // Ajouter automatiquement la signature depuis les paramètres
         signatureData: companyInfo.signature_data,
@@ -422,7 +423,7 @@ export const SimpleQuoteForm = ({ onSuccess, onPreviewStateChange, initialData }
             }}
             surface={displayQuote.surface.toString()}
             workType={displayQuote.prestation}
-            quoteDate={new Date(displayQuote.created_at)}
+            quoteDate={quoteDocumentDate(displayQuote)}
             quoteNumber={displayQuote.quote_number}
             tvaRate={displayQuote.tva_rate ?? tvaRate}
             tva293b={displayQuote.tva_non_applicable_293b ?? tva293b}

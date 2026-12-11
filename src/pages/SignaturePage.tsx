@@ -4,6 +4,7 @@
  * Version simplifiée qui utilise directement quoteId depuis l'URL
  */
 
+import { quoteDocumentDate } from "@/utils/quoteDocumentDate";
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -304,6 +305,7 @@ export default function SignaturePage() {
         materials: quoteData.details?.materials || [],
         description: quoteData.details?.description || quoteData.description || "Devis sans description",
         quote_number: quoteData.quote_number || "N/A",
+        note: quoteData.details?.note,
       };
 
       // Récupérer les informations complètes du client depuis la table clients
@@ -414,7 +416,7 @@ export default function SignaturePage() {
           firstName: clientFirstName,
           address: clientAddress,
         },
-        quoteDate: quoteData.created_at ? new Date(quoteData.created_at) : new Date(),
+        quoteDate: quoteDocumentDate(quoteData),
         quoteNumber: quoteData.quote_number || "N/A",
         mode: quoteMode,
         tvaRate: effectiveTvaRate,

@@ -178,6 +178,19 @@ export const DetailedInvoiceEditor = ({ onSuccess, onCancel, onClose }: Detailed
       position: localSections.length,
     };
     setLocalSections([...localSections, newSection]);
+    // Un titre arrive avec sa première ligne, prête à remplir
+    setLocalLines((lines) => [
+      ...lines,
+      {
+        id: `temp-line-${Date.now()}`,
+        section_id: newSection.id,
+        label: "",
+        unit: "u",
+        quantity: 1,
+        unit_price_ht: 0,
+        position: 0,
+      },
+    ]);
   };
 
   const handleUpdateSection = (sectionId: string, title: string) => {
@@ -230,6 +243,30 @@ export const DetailedInvoiceEditor = ({ onSuccess, onCancel, onClose }: Detailed
       return;
     }
 
+    // Lignes retenues : toute ligne qui a un libellé, rangée sous son titre (corps de métier),
+    // dans l'ordre des titres à l'écran.
+    const serviceLines = localSections.flatMap((section) =>
+      localLines
+        .filter((line) => line.section_id === section.id && line.label.trim())
+        .map((line) => ({
+          description: line.label.trim(),
+          quantity: line.quantity || 1,
+          unit_price: line.unit_price_ht || 0,
+          unit: line.unit || "u",
+          section_title: section.title.trim() || undefined,
+        }))
+    );
+
+    if (serviceLines.length === 0) {
+      toast({
+        title: "Il manque une ligne",
+        description:
+          "Ajoutez un titre, puis au moins une ligne avec sa désignation et son prix (bouton « + Ajouter une ligne »).",
+        variant: "destructive",
+      });
+      return;
+    }
+
     setIsSaving(true);
     try {
       const selectedClient = clients.find((c) => c.id === clientId);
@@ -237,26 +274,17 @@ export const DetailedInvoiceEditor = ({ onSuccess, onCancel, onClose }: Detailed
         throw new Error("Client introuvable");
       }
 
-      // Créer les service_lines pour la facture
-      const serviceLines = localLines
-        .filter(line => line.label.trim() && line.quantity && line.unit_price_ht)
-        .map(line => ({
-          description: line.label.trim(),
-          quantity: line.quantity || 0,
-          unit_price: line.unit_price_ht || 0,
-        }));
-
       // Créer la facture
       const invoiceData: CreateInvoiceData = {
         client_id: clientId,
         client_name: getClientFullName(selectedClient),
         client_email: selectedClient.email,
         client_address: selectedClient.location,
-        description: invoiceNote.trim() ? `Facture détaillée\n\nNote:\n${invoiceNote.trim()}` : "Facture détaillée",
+        notes: invoiceNote.trim() || undefined,
         amount_ht: invoiceTotals.subtotal_ht,
         // useCreateInvoice attend le taux en % (ex. 20), pas en décimal (0.2)
         vat_rate: zeroTva ? 0 : Math.round(tvaRate * 10000) / 100,
-        service_lines: serviceLines.length > 0 ? serviceLines : undefined,
+        service_lines: serviceLines,
       };
 
       const newInvoice = await createInvoice.mutateAsync(invoiceData);
@@ -288,11 +316,6 @@ export const DetailedInvoiceEditor = ({ onSuccess, onCancel, onClose }: Detailed
 
       setInvoiceId(newInvoice.id);
       setCreatedInvoice(newInvoice);
-
-      toast({
-        title: "Facture créée",
-        description: "La facture a été créée et sauvegardée avec succès",
-      });
 
       if (onSuccess) {
         onSuccess(newInvoice.id);
@@ -610,7 +633,7 @@ export const DetailedInvoiceEditor = ({ onSuccess, onCancel, onClose }: Detailed
               {/* Bouton sauvegarder */}
               <Button
                 onClick={handleSave}
-                disabled={isSaving || !hasContent || !clientId}
+                disabled={isSaving}
                 className="w-full"
               >
                 {isSaving ? (

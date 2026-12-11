@@ -1,3 +1,4 @@
+import { quoteDocumentDate } from "@/utils/quoteDocumentDate";
 import { useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { generateQuotePDFBase64 } from "@/services/pdfService";
@@ -84,7 +85,7 @@ export function QuotePdfEmbed({ quote }: QuotePdfEmbedProps) {
         };
 
         const { base64 } = await generateQuotePDFBase64({
-          result: { estimatedCost: total_ttc, quote_number: quote.quote_number },
+          result: { estimatedCost: total_ttc, quote_number: quote.quote_number, note: (quote as any).details?.note },
           companyInfo,
           clientInfo: {
             name: quote.client_name || clientRecord?.name || "",
@@ -95,7 +96,7 @@ export function QuotePdfEmbed({ quote }: QuotePdfEmbedProps) {
             location: quote.client_address || clientRecord?.location || undefined,
           },
           clientId: quote.client_id,
-          quoteDate: quote.created_at ? new Date(quote.created_at) : new Date(),
+          quoteDate: quoteDocumentDate(quote),
           quoteNumber: quote.quote_number,
           mode: lines.length > 0 ? "detailed" : "simple",
           tvaRate: effectiveTvaRate,

@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -60,6 +60,18 @@ export const SimpleInvoiceForm = ({ mode = "normal" }: SimpleInvoiceFormProps) =
     ((companySettings?.default_tva_rate || companySettings?.default_quote_tva_rate || 0.20) * 100).toFixed(2)
   );
 
+  // Retrouver la fiche client d'un devis : par son identifiant d'abord, puis par son nom
+  // (le devis porte le nom complet « M. Jean Dupont », la fiche seulement « Dupont »).
+  const findQuoteClient = (quote: { client_id?: string; client_name?: string }) => {
+    const wanted = (quote.client_name || "").trim().toLowerCase();
+    return (
+      (quote.client_id && clients.find((c) => c.id === quote.client_id)) ||
+      clients.find((c) => getClientFullName(c).trim().toLowerCase() === wanted) ||
+      clients.find((c) => (c.name || "").trim().toLowerCase() === wanted) ||
+      undefined
+    );
+  };
+
   // Pré-sélectionner le devis depuis l'URL si présent
   useEffect(() => {
     const urlQuoteId = searchParams.get("quoteId");
@@ -67,14 +79,9 @@ export const SimpleInvoiceForm = ({ mode = "normal" }: SimpleInvoiceFormProps) =
       const quote = quotes.find(q => q.id === urlQuoteId);
       if (quote) {
         setQuoteId(urlQuoteId);
-        // Sélectionner automatiquement le client du devis
-        const quoteClient = clients.find((c) => c.name === quote.client_name);
-        if (quoteClient) {
-          setClientId(quoteClient.id);
-        }
       }
     }
-  }, [searchParams, quotes, clients]);
+  }, [searchParams, quotes]);
 
   const selectedClient = clients.find((c) => c.id === clientId);
   const selectedQuote = quotes.find((q) => q.id === quoteId);
@@ -107,7 +114,8 @@ export const SimpleInvoiceForm = ({ mode = "normal" }: SimpleInvoiceFormProps) =
         setTvaRateInput((quoteTvaRate * 100).toFixed(2));
       }
     }
-  }, [selectedQuote, mode]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedQuote?.id, mode]);
 
   // Taux de TVA effectif pour les calculs
   const effectiveTvaRate = tva293b ? 0 : tvaRate;
@@ -159,9 +167,25 @@ export const SimpleInvoiceForm = ({ mode = "normal" }: SimpleInvoiceFormProps) =
     }).catch(err => console.error("Error updating company settings:", err));
   };
 
-  // Charger les données du devis si sélectionné
+  // Charger les données du devis UNE SEULE FOIS par devis choisi.
+  // (Avant, ce remplissage repartait à chaque rafraîchissement de la liste des devis
+  // et écrasait ce qui venait d'être modifié à la main.)
+  const prefilledQuoteIdRef = useRef<string>("");
+  const quoteClientDoneRef = useRef<string>("");
   useEffect(() => {
-    if (selectedQuote) {
+    if (!selectedQuote) {
+      prefilledQuoteIdRef.current = "";
+      quoteClientDoneRef.current = "";
+      return;
+    }
+    // Client du devis : dès que la liste des clients est chargée
+    if (quoteClientDoneRef.current !== selectedQuote.id && clients.length > 0) {
+      quoteClientDoneRef.current = selectedQuote.id;
+      const quoteClient = findQuoteClient(selectedQuote);
+      if (quoteClient) setClientId(quoteClient.id);
+    }
+    if (prefilledQuoteIdRef.current !== selectedQuote.id) {
+      prefilledQuoteIdRef.current = selectedQuote.id;
       setDescription(selectedQuote.details?.description || `Facture pour ${selectedQuote.client_name}`);
       setInvoiceNote(selectedQuote.details?.note || "");
       // Si 293B, utiliser directement total_ttc (qui = subtotal_ht), sinon convertir HT en TTC
@@ -175,16 +199,11 @@ export const SimpleInvoiceForm = ({ mode = "normal" }: SimpleInvoiceFormProps) =
         const montantHT = selectedQuote.subtotal_ht || selectedQuote.estimated_cost || 0;
         const tvaRateDecimal = quoteTva293b ? 0 : (selectedQuote.tva_rate ?? 0.2);
         const montantTTC = montantHT * (1 + tvaRateDecimal);
-        setAmountHt(montantTTC.toString());
-      }
-      if (selectedQuote.client_name && !clientId) {
-        const quoteClient = clients.find((c) => c.name === selectedQuote.client_name);
-        if (quoteClient) {
-          setClientId(quoteClient.id);
-        }
+        setAmountHt((Math.round(montantTTC * 100) / 100).toString());
       }
     }
-  }, [selectedQuote, clients, clientId]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedQuote?.id, clients.length]);
 
   const handleGenerate = async () => {
     // Validation
@@ -258,9 +277,8 @@ export const SimpleInvoiceForm = ({ mode = "normal" }: SimpleInvoiceFormProps) =
         client_email: selectedClient.email,
         client_address: selectedClient.location,
         quote_id: quoteId || undefined,
-        description: invoiceNote.trim()
-          ? `${description.trim()}\n\nNote:\n${invoiceNote.trim()}`
-          : description.trim(),
+        description: description.trim(),
+        notes: invoiceNote.trim() || undefined,
         amount_ht: montantHT, // HT calculé depuis TTC saisi
         amount_ttc: montantTTC, // ✅ TTC saisi directement (source de vérité pour éviter les arrondis)
         vat_rate: vatRatePercent, // Taux en pourcentage (0 si 293B, sinon taux saisi)
@@ -316,6 +334,7 @@ export const SimpleInvoiceForm = ({ mode = "normal" }: SimpleInvoiceFormProps) =
     setClientId("");
     setQuoteId("");
     setDescription("");
+    setInvoiceNote("");
     setAmountHt("");
     setInvoice(null);
     setShowPreview(false);
@@ -428,7 +447,7 @@ export const SimpleInvoiceForm = ({ mode = "normal" }: SimpleInvoiceFormProps) =
                     const quote = quotes.find((q) => q.id === value);
                     if (quote) {
                       // Sélectionner automatiquement le client du devis
-                      const quoteClient = clients.find((c) => c.name === quote.client_name);
+                      const quoteClient = findQuoteClient(quote);
                       if (quoteClient) {
                         setClientId(quoteClient.id);
                       }
@@ -477,7 +496,7 @@ export const SimpleInvoiceForm = ({ mode = "normal" }: SimpleInvoiceFormProps) =
               onValueChange={(value) => {
                 setClientId(value);
                 // Réinitialiser le devis si le client change et qu'il ne correspond pas
-                if (selectedQuote && selectedQuote.client_name !== clients.find((c) => c.id === value)?.name) {
+                if (selectedQuote && mode !== "from-quote" && findQuoteClient(selectedQuote)?.id !== value) {
                   setQuoteId("");
                 }
               }}
@@ -668,7 +687,7 @@ export const SimpleInvoiceForm = ({ mode = "normal" }: SimpleInvoiceFormProps) =
           {/* Bouton de génération */}
           <Button
             onClick={handleGenerate}
-            disabled={loading || !clientId || !description.trim() || !amountHt || (mode === "from-quote" && !quoteId)}
+            disabled={loading}
             className="w-full gap-2 rounded-xl"
             size="lg"
           >
